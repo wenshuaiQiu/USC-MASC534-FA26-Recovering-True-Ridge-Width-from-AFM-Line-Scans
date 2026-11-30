@@ -1,0 +1,1581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recovering True Ridge Width from AFM Line Scans</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font: 16px/1.45 system-ui, sans-serif;
+      color: #1b2f2b;
+      background: #eeeee8;
+      --quiet: #465c55;
+      --rule: #d8dfd6;
+      --green: #0b5750;
+      --display: Georgia, 'Times New Roman', serif;
+      --mono: ui-monospace, Menlo, monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { display: flow-root; margin: 0; min-height: 100vh; background: linear-gradient(160deg, #fbfaf5, #eeeee8 65%); }
+    main { width: min(1312px, calc(100% - 48px)); margin: 21px auto 32px; }
+    h1, h2, p, dl, dd, figure { margin: 0; }
+    h1 { font: 600 clamp(1.9rem, 3.15vw, 2.78rem)/1.08 var(--display); letter-spacing: -.04em; }
+    h2 { font: 600 1.35rem/1.15 var(--display); letter-spacing: -.013em; }
+    .course { margin-bottom: 7px; color: var(--green); font: 700 .71rem/1.4 var(--mono); letter-spacing: .095em; }
+    .course::before { content: ''; display: inline-block; width: 17px; margin: 0 8px 3px 0; border-top: 2px solid #41837a; }
+    .heading, .bar, .toolbar, .field, .mode, .legend { display: flex; align-items: center; gap: 8px; }
+    .heading, .bar, .field { justify-content: space-between; }
+    .heading, .bar, .toolbar, .legend { flex-wrap: wrap; }
+    .heading { gap: 12px 24px; align-items: end; }
+    .mode { flex: none; gap: 2px; padding: 4px; border-radius: 9px; background: #e5ebe4; }
+    .mode button[aria-pressed="false"] { background: transparent; border-color: transparent; }
+    .mode button[aria-pressed="true"] { color: #17352e; box-shadow: 0 1px 3px #234b3520; }
+    button, input, select { font: inherit; }
+    button { border: 1px solid #c9d7cd; border-radius: 7px; padding: .4rem .68rem; background: #fff; color: var(--green); font-size: .81rem; font-weight: 680; cursor: pointer; }
+    button:hover { background: #edf5ef; }
+    button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid #087b72; outline-offset: 2px; }
+    #play { min-width: 4.05rem; border-color: #104e47; background: #125b52; color: white; }
+    #download-figure span { margin-right: .3rem; font-size: 1rem; line-height: .7; }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(223px, 258px); gap: 16px; align-items: start; margin-top: 18px; }
+    .card { min-width: 0; border: 1px solid var(--rule); border-radius: 13px; background: #fff; box-shadow: 0 3px 12px #2a402a09; }
+    figure { padding: 14px; }
+    .controls { padding: 17px 14px 14px; }
+    .controls h2 { margin-bottom: 13px; }
+    .fields { display: grid; gap: 12px 15px; }
+    .fields > div { padding-bottom: 7px; border-bottom: 1px solid #edf0ec; }
+    .field label, .scrub label { font-size: .84rem; font-weight: 670; }
+    .field var { font: italic 1rem var(--display); color: var(--green); margin-left: 2px; }
+    .small, .unit { color: var(--quiet); font-size: .79rem; }
+    .unit { white-space: nowrap; }
+    input[type="number"] { width: 4.05rem; border: 1px solid #c9dcd0; border-radius: 6px; padding: 3px 5px; background: #f7faf7; color: inherit; font: 650 .83rem/1.3 var(--mono); }
+    input[aria-invalid="true"] { border-color: #a94319; }
+    input[type="range"] { display: block; min-width: 0; width: 100%; height: 23px; margin: 1px 0; accent-color: #087b72; cursor: pointer; }
+    .reset { margin-top: 12px; }
+    #reset-parameters { margin-top: 7px; padding: .32rem .55rem; font-size: .77rem; }
+    #input-status { margin-top: 8px; color: #8d361a; font-size: .8rem; font-weight: 620; }
+    .fixed dl { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+    .fixed dt { color: var(--quiet); font-size: .77rem; }
+    .fixed dd { font: 600 1.28rem/1.35 var(--display); }
+    #scale-note { margin-top: 3px; }
+    .legend { column-gap: 15px; row-gap: 4px; padding: 8px 0; margin: 7px 0 0; border-top: 1px solid #e8ece6; list-style: none; }
+    .legend li { display: flex; align-items: center; gap: 6px; color: var(--quiet); font-size: .79rem; white-space: nowrap; }
+    .swatch { display: inline-block; width: 21px; border-top: 3px solid var(--key); }
+    .swatch[data-style="dash"] { border-top-style: dashed; }
+    .swatch:is([data-style="diamond"], [data-style="dot"]) { width: 9px; height: 9px; margin-inline: 6px; border: 0; background: var(--key); }
+    .swatch[data-style="diamond"] { transform: rotate(45deg); }
+    .swatch[data-style="dot"] { border-radius: 50%; }
+    .plot { overflow: hidden; border: 1px solid #e2e9e1; border-radius: 8px; }
+    canvas { display: block; width: 100%; height: clamp(300px, calc(100vh - 463px), 450px); }
+    .toolbar { gap: 6px; padding: 8px; margin-top: 8px; border-radius: 8px; background: #f0f5ef; }
+    .speed { display: flex; align-items: center; gap: 5px; margin-inline: 3px; font-size: .84rem; font-weight: 670; }
+    .speed select { border: 1px solid #c9d7cd; border-radius: 7px; padding: .36rem .28rem .36rem .42rem; background: #fff; color: var(--green); cursor: pointer; }
+    .scrub { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 224px; }
+    .scrub label, .scrub output { white-space: nowrap; }
+    .scrub output { min-width: 10.2ch; text-align: right; font: .8rem var(--mono); }
+    .tip-info { margin: 5px 2px; }
+    .tip-info > span { display: inline-block; margin-right: 13px; }
+    .apex { color: #7b3e96; }
+    .contact { color: #ae5422; }
+    .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-top: 8px; }
+    .metrics > div { padding: 8px 10px; border: 1px solid #e1e8df; border-radius: 8px; background: #f7f9f5; }
+    .metrics > div:first-child { background: #e7f3ed; border-color: #c5e0d4; }
+    .metrics dt { color: var(--quiet); font-size: .77rem; }
+    .metrics dd { font: 650 clamp(1.04rem, 1.72vw, 1.45rem)/1.35 var(--display); font-variant-numeric: tabular-nums; }
+    .metrics dd.small { font: .74rem/1.4 system-ui, sans-serif; }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; margin-top: 8px; font-size: .88rem; font-variant-numeric: tabular-nums; }
+    th, td { padding: 7px 9px; border-bottom: 1px solid #e2e8df; text-align: right; }
+    th:first-child { text-align: left; }
+    thead { background: #eff4ee; }
+    td:nth-child(2) { font-weight: 700; }
+    details { margin-top: 12px; padding: 10px 13px; }
+    summary { cursor: pointer; font-size: .85rem; font-weight: 680; }
+    details p, details ol { margin: .6rem 0; color: var(--quiet); font-size: .89rem; }
+    a { color: var(--green); }
+    @media (max-width: 1040px) {
+      .workspace { grid-template-columns: 1fr; gap: 10px; }
+      .fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .reset { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      #reset-parameters { margin-top: 0; }
+    }
+    @media (max-width: 720px) {
+      main { width: calc(100% - 20px); margin-top: 12px; }
+      .course { font-size: .64rem; }
+      .workspace { margin-top: 11px; }
+      figure { padding: 9px; }
+      .fields { grid-template-columns: 1fr; gap: 8px; }
+      .scrub { flex-basis: 100%; }
+      canvas { height: 440px; }
+      [data-mode="compare"] canvas { height: 315px; }
+      .metrics > div { padding-inline: 6px; }
+      th, td { padding-inline: 4px; font-size: .78rem; }
+    }
+    .course { text-transform: uppercase; }
+    .author { margin-top: 7px; color: var(--quiet); font-size: .87rem; }
+    .navigation { display: flex; align-items: center; justify-content: space-between; gap: 9px 18px; flex-wrap: wrap; margin-top: 15px; }
+    .view-tabs { display: flex; flex-wrap: wrap; gap: 3px; padding: 4px; border: 1px solid #d8e4d9; border-radius: 9px; background: #e7eee7; }
+    .view-tabs button { padding-inline: .85rem; font-size: .87rem; white-space: nowrap; }
+    .view-tabs button[aria-pressed="true"] { color: white; background: #155e55; border-color: #155e55; }
+    .view-tabs button[aria-pressed="false"] { background: transparent; border-color: transparent; }
+    .view-tabs button[aria-pressed="false"]:hover { background: #f9fcf8; }
+    .export-group { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+    #export-status { margin-top: 5px; color: #8d361a; }
+    .figure-copy { margin-top: 4px; max-width: 70ch; }
+    .analysis-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(245px, 286px); align-items: start; gap: 14px; margin-top: 16px; }
+    .analysis-layout figure h2 { margin-bottom: 4px; }
+    .analysis-layout .plot { margin-top: 9px; }
+    .analysis-layout svg { display: block; width: 100%; height: auto; }
+    .analysis-layout .controls h2 { margin-bottom: 10px; }
+    .settings { display: grid; column-gap: 14px; row-gap: 8px; }
+    .setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; }
+    .setting label { font-size: .82rem; font-weight: 640; }
+    .setting input[type="number"] { width: 6.35rem; }
+    .setting select { border: 1px solid #c9d7cd; border-radius: 6px; padding: 4px; background: #f7faf7; color: var(--green); font-size: .82rem; }
+    .range-settings { display: grid; gap: 8px; }
+    .import { padding-top: 10px; margin-top: 12px; border-top: 1px solid #e4ece3; }
+    .import p { margin-top: 4px; }
+    .error { margin-top: 8px; color: #8d361a; font-size: .81rem; font-weight: 620; }
+    .empty-plot { display: grid; align-content: center; min-height: 240px; padding: 28px; text-align: center; color: var(--quiet); background: #f5f8f4; }
+    .explanation { display: grid; gap: 5px; margin: 9px 1px 0; max-width: 90ch; }
+    .constants { display: grid; gap: 7px; margin-bottom: 11px; padding: 0 0 10px; border-bottom: 1px solid #e4ece3; }
+    .constants > div { display: flex; justify-content: space-between; gap: 8px; }
+    .constants dt { color: var(--quiet); font-size: .78rem; }
+    .constants dd { flex: none; font: 650 .82rem var(--mono); }
+    .presets { display: flex; gap: 6px; margin-top: 7px; }
+    .presets button[aria-pressed="true"] { background: #e7f3ed; border-color: #9ac4b1; }
+    details h3 { margin: 10px 0 0; font: 600 1.04rem var(--display); }
+    @media (max-width: 900px) {
+      .analysis-layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+      .analysis-layout .controls { grid-row: 1; }
+      .settings { grid-template-columns: 1fr 1fr; }
+      .analysis-layout .range-settings { grid-column: span 2; grid-template-columns: 1fr 1fr; gap: 10px; }
+      .constants { grid-template-columns: repeat(3, 1fr); }
+      .constants > div { display: grid; gap: 2px; }
+    }
+    @media (max-width: 630px) {
+      .navigation { margin-top: 11px; }
+      .view-tabs button { padding-inline: .38rem; font-size: .73rem; }
+      .settings { grid-template-columns: 1fr; }
+      .analysis-layout .range-settings { grid-column: auto; grid-template-columns: 1fr; }
+      .metrics > div { min-width: 0; }
+      .metric-break { display: block; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="course">USC MASC 534 · Materials Characterization</p>
+    <h1>Recovering True Ridge Width from AFM Line Scans</h1>
+    <p class="author">Wenshuai Qiu · Individual project</p>
+    <div class="navigation">
+      <nav class="view-tabs" aria-label="Simulator activities">
+        <button id="view-scan" type="button" aria-pressed="true" aria-controls="panel-scan">Simulate a scan</button>
+        <button id="view-recover" type="button" aria-pressed="false" aria-controls="panel-recover">Recover true width</button>
+        <button id="view-uncertainty" type="button" aria-pressed="false" aria-controls="panel-uncertainty">Explore uncertainty</button>
+      </nav>
+      <div class="export-group" role="group" aria-label="Download the current figure">
+        <button id="download-figure" type="button"><span aria-hidden="true">↓</span>Download PNG</button>
+        <button id="download-svg" type="button">Download SVG</button>
+      </div>
+    </div>
+    <p id="export-status" class="small" role="status" hidden></p>
+  </header>
+  <section id="panel-scan" class="workspace" aria-labelledby="view-scan">
+    <figure class="card" id="figure" data-mode="scan" aria-labelledby="figure-title">
+      <div class="bar">
+        <div>
+          <h2 id="figure-title">Scan profile</h2>
+          <p class="small" id="scale-note">Model predictions · Main plot uses separate x and z scales</p>
+        </div>
+        <div class="mode" role="group" aria-label="Forward scan display">
+          <button id="scan-mode" type="button" aria-pressed="true">Scan animation</button>
+          <button id="compare-mode" type="button" aria-pressed="false">Compare tips</button>
+        </div>
+      </div>
+      <ul class="legend" id="legend" aria-label="Plot legend"></ul>
+      <div class="plot">
+        <canvas id="plot" role="img" aria-describedby="tip-info readings">The scan and contact geometry require canvas support.</canvas>
+      </div>
+      <div id="animation">
+        <div class="toolbar">
+          <button id="play" type="button">Play</button>
+          <button id="restart" type="button">Restart</button>
+          <button id="early-contact" type="button">Show edge contact</button>
+          <div class="speed">
+            <label for="scan-speed">Speed</label>
+            <select id="scan-speed">
+              <option value="0.25">0.25×</option>
+              <option value="0.5">0.5×</option>
+              <option value="0.75">0.75×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.5">1.5×</option>
+              <option value="2">2×</option>
+            </select>
+          </div>
+          <div class="scrub">
+            <label for="scan-position">Scan position</label>
+            <input id="scan-position" type="range" min="-40" max="40" step="0.01" value="-17">
+            <output id="scan-x" for="scan-position"></output>
+          </div>
+        </div>
+        <p id="tip-info" class="tip-info small">
+          <span><strong class="apex">Tip apex</strong> <span id="tip-readout"></span></span>
+          <span><strong class="contact">Contact point</strong> <span id="contact-readout"></span></span>
+        </p>
+      </div>
+      <div id="readings">
+        <dl class="metrics">
+          <div><dt>Apparent width</dt><dd><span id="apparent-width"></span> nm</dd><dd class="small" id="crossings"></dd></div>
+          <div><dt>Tip-induced broadening</dt><dd><span id="broadening"></span> nm · <span id="relative-error"></span>%</dd></div>
+          <div><dt>Validation difference</dt><dd><span id="geometry-difference"></span> nm</dd><dd class="small">Circle geometry <span id="geometry-width"></span> nm</dd></div>
+        </dl>
+      </div>
+      <table id="comparison-results" aria-label="Half-height width comparison" hidden>
+        <thead><tr><th scope="col">Tip radius</th><th scope="col">Apparent width</th><th scope="col">Broadening</th><th scope="col">Overestimate</th></tr></thead>
+        <tbody id="comparison-body"></tbody>
+      </table>
+    </figure>
+    <aside aria-label="Sample and instrument settings">
+      <section id="parameters" class="card controls" aria-labelledby="parameters-title">
+        <h2 id="parameters-title">Scan parameters</h2>
+        <div class="fields" id="fields"></div>
+        <div class="reset small">
+          <p id="height-limit">Ridge height must satisfy 0 &lt; h ≤ R.</p>
+          <button id="reset-parameters" type="button">Reset to benchmark</button>
+        </div>
+        <p id="input-status" role="status" hidden></p>
+      </section>
+      <section id="fixed-sample" class="card controls fixed" aria-labelledby="fixed-title" hidden>
+        <h2 id="fixed-title">Fixed sample</h2>
+        <dl><div><dt>True width</dt><dd>20 nm</dd></div><div><dt>Ridge height</dt><dd>4 nm</dd></div></dl>
+      </section>
+    </aside>
+  </section>
+  <section id="panel-recover" class="analysis-layout" aria-labelledby="view-recover" hidden>
+    <figure class="card" aria-labelledby="recovery-title">
+      <h2 id="recovery-title">Corrected width versus tip radius</h2>
+      <p class="small figure-copy">Model predictions at the measured height and apparent width.</p>
+      <div id="recovery-plot" class="plot">
+        <svg id="recovery-chart" role="img" aria-label="Corrected ridge width as a function of assumed tip radius"></svg>
+        <p id="recovery-placeholder" class="empty-plot" hidden>Enter a valid measurement and radius to show the correction.</p>
+      </div>
+      <dl class="metrics" aria-label="Width correction results">
+        <div><dt id="recovery-width-label">Corrected width range</dt><dd id="recovery-width" aria-live="polite"></dd></div>
+        <div><dt>Total broadening removed</dt><dd id="recovery-broadening"></dd></div>
+        <div><dt>Apparent width used</dt><dd id="recovery-measured"></dd></div>
+      </dl>
+      <div class="explanation small">
+        <p>A blunter tip spreads the scan farther past each ridge edge. At the same measured width, subtracting more of that spread leaves a narrower ridge.</p>
+        <p>The interval reflects tip radius uncertainty only. The measured width W and height h are treated as exact.</p>
+      </div>
+    </figure>
+    <section class="card controls" aria-labelledby="recovery-inputs">
+      <h2 id="recovery-inputs">Measured inputs</h2>
+      <div class="settings">
+        <div class="setting"><label for="measurement-width">Apparent width W</label><span class="unit"><input id="measurement-width" type="number" step="any" value="32"> nm</span></div>
+        <div class="setting"><label for="measurement-height">Ridge height h</label><span class="unit"><input id="measurement-height" type="number" step="any" value="4"> nm</span></div>
+        <div class="setting"><label for="recovery-mode">Tip radius</label><select id="recovery-mode"><option value="known">Known radius</option><option value="range" selected>Radius range</option></select></div>
+        <div class="setting" id="known-setting" hidden><label for="known-radius">Radius R</label><span class="unit"><input id="known-radius" type="number" step="any" value="10"> nm</span></div>
+        <div class="range-settings" id="range-settings">
+          <div class="setting"><label for="min-radius">Minimum R</label><span class="unit"><input id="min-radius" type="number" step="any" value="8"> nm</span></div>
+          <div class="setting"><label for="max-radius">Maximum R</label><span class="unit"><input id="max-radius" type="number" step="any" value="12"> nm</span></div>
+        </div>
+      </div>
+      <p class="error" id="recovery-error" role="status" hidden></p>
+      <div class="import">
+        <button id="use-current-scan" type="button">Use current scan</button>
+        <p class="small">Copies W and h from the single-tip scan.</p>
+        <p class="small" id="import-status" role="status" hidden></p>
+      </div>
+    </section>
+  </section>
+  <section id="panel-uncertainty" class="analysis-layout" aria-labelledby="view-uncertainty" hidden>
+    <figure class="card" aria-labelledby="uncertainty-title">
+      <h2 id="uncertainty-title">How height affects the width interval</h2>
+      <p class="small figure-copy">Model predictions from separate scans at each height. Each interval uses the same assumed radius range.</p>
+      <div id="uncertainty-plot" class="plot"><svg id="uncertainty-chart" role="img" aria-label="Corrected width intervals by ridge height"></svg></div>
+      <dl class="metrics" aria-label="Selected height results">
+        <div><dt>Simulated apparent width</dt><dd id="uncertainty-apparent"></dd></div>
+        <div><dt>Corrected width interval</dt><dd id="uncertainty-range" aria-live="polite"></dd></div>
+        <div><dt>Interval span</dt><dd id="uncertainty-span"></dd></div>
+      </dl>
+      <p class="explanation small">With the same radius uncertainty, a taller ridge has a larger change in predicted edge broadening. The reference line marks the known 20 nm width.</p>
+    </figure>
+    <section class="card controls" aria-labelledby="uncertainty-controls">
+      <h2 id="uncertainty-controls">Height comparison</h2>
+      <dl class="constants">
+        <div><dt>True width</dt><dd>20 nm</dd></div>
+        <div><dt>Simulated radius</dt><dd>10 nm</dd></div>
+        <div><dt>Assumed radius</dt><dd>8–12 nm</dd></div>
+      </dl>
+      <div class="setting">
+        <label for="uncertainty-height">Ridge height h</label>
+        <span class="unit"><input id="uncertainty-height-number" type="number" min="0.1" max="8" step="0.1" value="4" aria-label="Ridge height in nanometers"> nm</span>
+      </div>
+      <input id="uncertainty-height" type="range" min="0.1" max="8" step="0.1" value="4" aria-describedby="uncertainty-limit">
+      <p id="uncertainty-limit" class="small">Height is limited to 8 nm so the model holds at both radius bounds.</p>
+      <p id="uncertainty-error" class="error" role="status" hidden></p>
+      <div class="presets" role="group" aria-label="Benchmark heights">
+        <button id="height-4" type="button" aria-pressed="true">h = 4 nm</button>
+        <button id="height-8" type="button" aria-pressed="false">h = 8 nm</button>
+      </div>
+    </section>
+  </section>
+  <details class="card">
+    <summary>Model, derivation, limitations, and references</summary>
+    <h3>Contact and the simulated scan</h3>
+    <p>A rigid spherical tip crosses an isolated rectangular ridge at right angles on a flat substrate. The apex follows the lowest position that clears the sample. At lateral distance <var>d</var> from the nearest ridge-top point, the apex height is max(0, <var>h</var> − <var>R</var> + √(<var>R</var>² − <var>d</var>²)) when <var>d</var> is within the tip radius. Outside that radius the apex rests on the substrate. The simulator samples this profile and linearly interpolates both crossings at <var>h</var>/2 to measure <var>W</var>.</p>
+    <h3>Width correction and radius uncertainty</h3>
+    <p>At half height, the center of the sphere sits <var>R</var> − <var>h</var>/2 above the corner. Circle geometry gives one edge offset of √(<var>Rh</var> − <var>h</var>²/4). The independent forward check adds both offsets to <var>w</var>. The inverse calculation subtracts them from the measured <var>W</var>, so <var>w</var> = <var>W</var> − 2√(<var>Rh</var> − <var>h</var>²/4). For a radius range, the largest radius gives the lowest corrected width. Holding <var>W</var> and <var>h</var> fixed isolates tip radius uncertainty.</p>
+    <h3>Where the model applies</h3>
+    <p>All charts are model predictions. Tip wear can change the radius and introduce asymmetry. A compliant sample can deform under load, changing its measured height and width. Top-view SEM locates projected edges from electron-image contrast and an edge criterion. AFM measures a height profile whose apparent width depends on tip geometry. The two methods have different calibration and edge-definition uncertainties.</p>
+    <h3>References</h3>
+    <ol>
+      <li>J. S. Villarrubia, “Algorithms for Scanned Probe Microscope Image Simulation, Surface Reconstruction, and Tip Estimation,” <cite>J. Res. Natl. Inst. Stand. Technol.</cite> 102, 425–454 (1997). <a href="https://doi.org/10.6028/jres.102.030">DOI</a></li>
+      <li>J. Canet-Ferrer, E. Coronado, A. Forment-Aliaga, and E. Pinilla-Cienfuegos, “Correction of the tip convolution effects in the imaging of nanostructures studied through scanning force microscopy,” <cite>Nanotechnology</cite> 25, 395703 (2014). <a href="https://doi.org/10.1088/0957-4484/25/39/395703">DOI</a></li>
+      <li>R. G. Dixson, R. A. Allen, W. F. Guthrie, and M. W. Cresswell, “Traceable calibration of critical-dimension atomic force microscope linewidth measurements with nanometer uncertainty,” <cite>J. Vac. Sci. Technol. B</cite> 23, 3028–3032 (2005). <a href="https://doi.org/10.1116/1.2130347">DOI</a></li>
+    </ol>
+  </details>
+  <noscript><p>Enable JavaScript in Chrome to run the simulator.</p></noscript>
+</main>
+<script>
+'use strict';
+function drawAFMChart(canvas, scene, options = {}) {
+  const bounds = canvas.getBoundingClientRect();
+  const width = options.width ?? bounds.width;
+  const height = options.height ?? bounds.height;
+  const ratio = options.pixelRatio ?? window.devicePixelRatio ?? 1;
+  if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, width, height);
+  ctx.lineJoin = 'round';
+
+  const ridge = '#263b36', teal = '#087b72', blue = '#3259a8', tipInk = '#284b68';
+  const amber = '#ae5422', violet = '#7b3e96', ink = '#1b2f2b';
+  const scan = scene.mode === 'scan';
+  const side = scan && width >= 660;
+  const small = width < 560;
+  const detailWidth = side ? Math.min(274, width * 0.26) : width - 18;
+  const detailHeight = side ? Math.min(310, height - 40) : 147;
+  const chartHeight = scan && !side ? height - detailHeight - 11 : height;
+  const left = small ? 48 : 57, right = width - (side ? detailWidth + 28 : 17);
+  const top = 12, bottom = chartHeight - 42;
+  const yMin = -scene.height * 0.09;
+  const tickFont = `${small ? 11 : 13}px system-ui, sans-serif`;
+  const titleFont = `600 ${small ? 12 : 14}px system-ui, sans-serif`;
+
+  function map(box, xMin, xMax, zMin, zMax) {
+    const sx = box.w / (xMax - xMin), sy = box.h / (zMax - zMin);
+    return { sx, sy, x: x => box.x + (x - xMin) * sx, z: z => box.y + (zMax - z) * sy };
+  }
+
+  function ticks(min, max, count) {
+    const target = (max - min) / count;
+    const power = 10 ** Math.floor(Math.log10(target));
+    const step = [1, 2, 2.5, 5, 10].find(n => n * power >= target) * power;
+    const values = [];
+    for (let i = Math.ceil(min / step); i <= Math.floor(max / step + 1e-8); i++) {
+      values.push(Number((i * step).toPrecision(8)));
+    }
+    return values;
+  }
+
+  function stroke(color, width = 1, dash = []) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.setLineDash(dash);
+    ctx.stroke();
+  }
+
+  function line(x1, y1, x2, y2) {
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+  }
+
+  function gradient(top, bottom, light, dark) {
+    const fill = ctx.createLinearGradient(0, top, 0, bottom);
+    fill.addColorStop(0, light);
+    fill.addColorStop(1, dark);
+    return fill;
+  }
+
+  function material(box, scale) {
+    const ground = scale.z(0), crown = scale.z(scene.height);
+    ctx.fillStyle = gradient(ground, ground + 20, '#e3eae5', '#f4f7f5');
+    ctx.fillRect(box.x, ground, box.w, Math.max(0, box.y + box.h - ground));
+    ctx.fillStyle = gradient(crown, ground, '#eef5f1', '#d8e6de');
+    ctx.fillRect(scale.x(-scene.width / 2), crown, scene.width * scale.sx, ground - crown);
+  }
+
+  function clip(box) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(box.x, box.y, box.w, box.h);
+    ctx.clip();
+  }
+
+  function text(label, x, y, color = ink, font = tickFont, align = 'center') {
+    ctx.fillStyle = color;
+    ctx.font = font;
+    ctx.textAlign = align;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, x, y);
+  }
+
+  function mark(x, y, color, radius = 4.5, diamond = false) {
+    ctx.beginPath();
+    if (diamond) {
+      ctx.moveTo(x, y - radius);
+      ctx.lineTo(x + radius, y);
+      ctx.lineTo(x, y + radius);
+      ctx.lineTo(x - radius, y);
+      ctx.closePath();
+    } else {
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+    }
+    ctx.fillStyle = color;
+    ctx.fill();
+    stroke('#fff', 1.4);
+  }
+
+  function drawRidge(scale, xMin, xMax, detail = false) {
+    const a = scale.x(-scene.width / 2), b = scale.x(scene.width / 2);
+    const ground = scale.z(0), peak = scale.z(scene.height);
+    ctx.beginPath();
+    ctx.moveTo(Math.min(scale.x(xMin), a), ground);
+    ctx.lineTo(a, ground);
+    ctx.lineTo(a, peak);
+    ctx.lineTo(b, peak);
+    ctx.lineTo(b, ground);
+    ctx.lineTo(Math.max(scale.x(xMax), b), ground);
+    if (!detail) stroke('#fff', 3, [4, 5]);
+    stroke(ridge, detail ? 1.7 : 1.8, detail ? [] : [4, 5]);
+  }
+
+  function drawTip(scale, tip) {
+    if (!tip) return;
+    const x = scale.x(tip.x), y = scale.z(tip.z);
+    const radius = tip.radius;
+    const rise = Math.min(radius, 1.12 * scene.height);
+    const limit = Math.acos(1 - rise / radius);
+    ctx.beginPath();
+    ctx.ellipse(x, scale.z(tip.z + radius), radius * scale.sx, radius * scale.sy,
+      0, Math.PI / 2 - limit, Math.PI / 2 + limit);
+    // Filling closes the arc at the cut plane. Stroke only the physical surface.
+    ctx.fillStyle = gradient(scale.z(tip.z + rise), y, '#dceaf400', '#9bb9ce80');
+    ctx.fill();
+    stroke('#8db1ca40', 7);
+    stroke('#f7fbff', 4.25);
+    stroke(tipInk, 2.35);
+    mark(x, y, violet, 5.7, true);
+    for (const point of tip.contacts) {
+      const px = scale.x(point.x), py = scale.z(point.z);
+      if (Math.hypot(px - x, py - y) < 1) {
+        ctx.beginPath();
+        ctx.arc(px, py, 7, 0, Math.PI * 2);
+        stroke(amber, 2);
+      } else mark(px, py, amber, 5.2);
+    }
+  }
+
+  const box = { x: left, y: top, w: right - left, h: bottom - top };
+  const scale = map(box, scene.xMin, scene.xMax, yMin, scene.yMax);
+  const xs = ticks(scene.xMin, scene.xMax, Math.max(3, Math.round(box.w / 57)));
+  const zs = ticks(yMin, scene.yMax, Math.max(3, Math.round(box.h / 45)));
+  const half = scale.z(scene.halfHeight);
+  const traces = [...scene.traces].reverse();
+  const traceColor = trace => !scan && trace.radius === 5 ? blue : teal;
+
+  clip(box);
+  material(box, scale);
+  ctx.beginPath();
+  xs.forEach(x => line(scale.x(x), top, scale.x(x), bottom));
+  zs.forEach(z => line(left, scale.z(z), right, scale.z(z)));
+  stroke('#dce6e2', 0.9);
+  ctx.beginPath();
+  line(left, half, right, half);
+  stroke(amber, 1.9, [6, 5]);
+
+  for (const trace of traces) {
+    if (!trace.points.length) continue;
+    const color = traceColor(trace);
+    ctx.beginPath();
+    ctx.moveTo(scale.x(trace.points[0].x), scale.z(trace.points[0].z));
+    for (const { x, z } of trace.points) ctx.lineTo(scale.x(x), scale.z(z));
+    stroke(color, color === blue ? 3.1 : 4.4, color === blue ? [9, 5] : []);
+  }
+  drawRidge(scale, scene.xMin, scene.xMax);
+  for (const trace of traces) {
+    if (!Number.isFinite(trace.left) || !Number.isFinite(trace.right)) continue;
+    const a = scale.x(trace.left), b = scale.x(trace.right), color = traceColor(trace);
+    if (scan) {
+      ctx.beginPath();
+      line(a, half - 5, a, half + 5);
+      line(a, half, b, half);
+      line(b, half - 5, b, half + 5);
+      stroke(color, 1.65);
+    }
+    mark(a, half, color);
+    mark(b, half, color);
+  }
+  drawTip(scale, scene.tip);
+  if (scan && Number.isFinite(traces[0]?.measured)) {
+    const trace = traces[0];
+    const label = `${trace.measured.toFixed(2)} nm`;
+    const x = scale.x((trace.left + trace.right) / 2);
+    ctx.font = titleFont;
+    const labelWidth = ctx.measureText(label).width + 20;
+    ctx.beginPath();
+    ctx.roundRect(x - labelWidth / 2, half - 32, labelWidth, 24, 12);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    stroke('#b7d6ce');
+    text(label, x, half - 19, teal, titleFont);
+  }
+  ctx.restore();
+  text('h/2', right - 7, half - 10, amber, titleFont, 'right');
+
+  ctx.beginPath();
+  line(left, top, left, bottom);
+  line(left, bottom, right, bottom);
+  xs.forEach(x => line(scale.x(x), bottom, scale.x(x), bottom + 4));
+  zs.forEach(z => line(left - 4, scale.z(z), left, scale.z(z)));
+  stroke('#83918e', 1.1);
+  xs.forEach(x => text(String(x).replace('-', '−'), scale.x(x), bottom + 14));
+  zs.forEach(z => text(String(z).replace('-', '−'), left - 8, scale.z(z), ink, tickFont, 'right'));
+  text('Lateral position, x (nm)', (left + right) / 2, chartHeight - 9, ink, titleFont);
+  ctx.save();
+  ctx.translate(12, (top + bottom) / 2);
+  ctx.rotate(-Math.PI / 2);
+  text('Height, z (nm)', 0, 0, ink, titleFont);
+  ctx.restore();
+
+  if (!scan || !scene.tip) return;
+  const panelX = side ? width - detailWidth - 8 : 9;
+  const panelY = side ? top : chartHeight + 2;
+  ctx.beginPath();
+  ctx.roundRect(panelX, panelY, detailWidth, detailHeight, 12);
+  ctx.fillStyle = gradient(panelY, panelY + detailHeight, '#fbfdfc', '#f0f5f3');
+  ctx.fill();
+  stroke('#dce6e1');
+  text('Contact detail', panelX + 13, panelY + 17, ink, titleFont, 'left');
+  text('Equal x and z scale', panelX + 13, panelY + 36, ridge, tickFont, 'left');
+  const detail = { x: panelX + 10, y: panelY + 49, w: detailWidth - 20, h: detailHeight - 75 };
+  const tip = scene.tip, rise = Math.min(tip.radius, scene.height * 1.12);
+  const span = 2.3 * Math.sqrt(rise * (2 * tip.radius - rise));
+  const pixelsPerNm = Math.min(detail.w / span, detail.h / (2.3 * scene.height));
+  const xHalf = detail.w / (2 * pixelsPerNm), zHalf = detail.h / (2 * pixelsPerNm);
+  const centerZ = scene.height * 0.88;
+  const xMin = tip.x - xHalf, xMax = tip.x + xHalf;
+  const detailScale = map(detail, xMin, xMax, centerZ - zHalf, centerZ + zHalf);
+  clip(detail);
+  material(detail, detailScale);
+  const targetNm = detail.w / pixelsPerNm / 4;
+  const power = 10 ** Math.floor(Math.log10(targetNm));
+  const barNm = [5, 2, 1].find(n => n * power <= targetNm) * power;
+  const gridStep = barNm * pixelsPerNm / 2;
+  ctx.beginPath();
+  for (let x = detail.x; x <= detail.x + detail.w; x += gridStep) line(x, detail.y, x, detail.y + detail.h);
+  for (let y = detail.y; y <= detail.y + detail.h; y += gridStep) line(detail.x, y, detail.x + detail.w, y);
+  stroke('#dce7e2', 0.8);
+  drawRidge(detailScale, xMin, xMax, true);
+  drawTip(detailScale, tip);
+  ctx.restore();
+
+  const barX = panelX + 13, barY = panelY + detailHeight - 13;
+  const barEnd = barX + barNm * pixelsPerNm;
+  ctx.beginPath();
+  line(barX, barY - 3, barX, barY + 3);
+  line(barX, barY, barEnd, barY);
+  line(barEnd, barY - 3, barEnd, barY + 3);
+  stroke(ridge, 1.25);
+  text(`${Number(barNm.toPrecision(5))} nm`, barEnd + 7, barY, ridge, tickFont, 'left');
+}
+const $ = id => document.getElementById(id);
+const benchmark = { radius: 10, height: 4, width: 20 };
+const sample = { ...benchmark };
+const limits = {
+  radius: { label: 'Tip radius', symbol: 'R', min: 1, max: 50 },
+  height: { label: 'Ridge height', symbol: 'h', min: 0.1 },
+  width: { label: 'True width', symbol: 'w', min: 1, max: 120 },
+};
+const ink = {
+  ridge: '#263b36', teal: '#087b72', blue: '#3259a8', tip: '#284b68', amber: '#ae5422', violet: '#7b3e96',
+};
+const canvas = $('plot');
+const position = $('scan-position');
+const play = $('play');
+const speedControl = $('scan-speed');
+const fullScanDuration = 8000;
+const fields = {};
+const maxFor = key => key === 'height' ? sample.radius : limits[key].max;
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const two = value => value.toFixed(2);
+const signed = value => two(value).replace('-', '−');
+let mode = 'scan';
+let scan, x, frame = null;
+let lastFrameTime;
+let speed = Number(speedControl.value);
+
+function nearestTop(x, width) {
+  return clamp(x, -width / 2, width / 2);
+}
+
+function clearance(distance, radius, height) {
+  if (distance > radius) return -Infinity;
+  // Rationalized sagitta keeps the calculation stable near the ridge edge.
+  const cap = Math.sqrt((radius - distance) * (radius + distance));
+  return height - distance ** 2 / (radius + cap);
+}
+
+function tipAt(x, { radius, height, width }) {
+  const topX = nearestTop(x, width);
+  const lift = clearance(Math.abs(x - topX), radius, height);
+  const epsilon = 64 * Number.EPSILON * Math.max(radius, Math.abs(x), 1);
+  const contacts = [];
+  if (lift <= epsilon) contacts.push({ x, z: 0, label: 'Substrate' });
+  if (lift >= -epsilon) {
+    let label = 'Ridge top';
+    if (topX === -width / 2) label = 'Left upper corner';
+    if (topX === width / 2) label = 'Right upper corner';
+    contacts.push({ x: topX, z: height, label });
+  }
+  return { x, z: Math.max(0, lift), radius, contacts };
+}
+
+function crossings(points, level) {
+  const hits = [];
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i];
+    if ((a.z < level) === (b.z < level)) continue;
+    hits.push(a.x + (b.x - a.x) * (level - a.z) / (b.z - a.z));
+  }
+  return hits;
+}
+
+function trace(radius, height, width, extent) {
+  const edge = width / 2;
+  // This upper bound encloses all positions where the tip can lift off the substrate.
+  const shoulder = Math.min(radius, Math.sqrt(2 * radius * height));
+  const steps = 4096;
+  const points = [{ x: -extent, z: 0 }];
+  for (const side of [-1, 1]) {
+    for (let i = 0; i <= steps; i++) {
+      const d = shoulder * (side < 0 ? steps - i : i) / steps;
+      const x = side * (edge + d);
+      const distance = Math.abs(x - nearestTop(x, width));
+      points.push({ x, z: Math.max(0, clearance(distance, radius, height)) });
+    }
+  }
+  points.push({ x: extent, z: 0 });
+  const [left, right] = crossings(points, height / 2);
+  return { radius, points, left, right, measured: right - left };
+}
+
+function scene(mode, { height, width }, radii) {
+  const reach = Math.min(limits.radius.max, Math.sqrt(2 * limits.radius.max * height));
+  const extent = Math.ceil(width / 2 + Math.max(30, 1.5 + reach));
+  return {
+    mode, height, width, halfHeight: height / 2,
+    xMin: -extent, xMax: extent, yMax: Math.max(1.5 * height, height + 0.15),
+    traces: radii.map(radius => trace(radius, height, width, extent)),
+    tip: null,
+  };
+}
+
+function geometryWidth({ radius, height, width }) {
+  return width + 2 * Math.sqrt(radius * height - height ** 2 / 4);
+}
+
+const comparison = scene('compare', benchmark, [5, 10]);
+const current = () => mode === 'scan' ? scan : comparison;
+const increase = (t, width) => t.measured - width;
+const percent = (t, width) => 100 * increase(t, width) / width;
+const edgeContact = () => -sample.width / 2 - 0.875 * Math.sqrt(sample.height * (2 * sample.radius - sample.height));
+const pair = point => `(${signed(point.x)}, ${signed(point.z)}) nm`;
+
+function draw() {
+  if ($('panel-scan').hidden) return;
+  const s = current();
+  Object.assign(canvas.dataset, { xMin: s.xMin, xMax: s.xMax, yMax: s.yMax });
+  drawAFMChart(canvas, s);
+}
+
+function place(next) {
+  x = clamp(next, scan.xMin, scan.xMax);
+  scan.tip = tipAt(x, sample);
+  position.value = x;
+  position.setAttribute('aria-valuetext', `${two(x)} nanometers`);
+  $('scan-x').value = `${signed(x)} nm`;
+  $('tip-readout').textContent = pair(scan.tip);
+  $('contact-readout').textContent = scan.tip.contacts.map(p => `${p.label} ${pair(p)}`).join(' · ');
+  draw();
+}
+
+function stop() {
+  if (frame !== null) cancelAnimationFrame(frame);
+  frame = null;
+  play.textContent = 'Play';
+}
+
+function advancePosition(now) {
+  const elapsed = now - lastFrameTime;
+  if (elapsed <= 0) return;
+  lastFrameTime = now;
+  place(x + elapsed * speed * (scan.xMax - scan.xMin) / fullScanDuration);
+}
+
+function updateSample() {
+  const previousStart = scan?.xMin;
+  scan = scene('scan', sample, [sample.radius]);
+  position.min = scan.xMin;
+  position.max = scan.xMax;
+  for (const [key, { number, range }] of Object.entries(fields)) {
+    number.max = range.max = maxFor(key);
+    range.value = sample[key];
+    range.setAttribute('aria-valuetext', `${sample[key]} nanometers`);
+    number.value = sample[key];
+  }
+  const t = scan.traces[0];
+  const g = geometryWidth(sample), difference = Math.abs(t.measured - g);
+  $('apparent-width').textContent = two(t.measured);
+  $('broadening').textContent = two(increase(t, sample.width));
+  $('relative-error').textContent = two(percent(t, sample.width));
+  $('geometry-width').textContent = two(g);
+  $('geometry-difference').textContent = difference ? difference.toExponential(2) : '0';
+  $('crossings').textContent = `h/2 = ${two(scan.halfHeight)} nm · x = ${signed(t.left)}, ${signed(t.right)} nm`;
+  place(x === undefined ? edgeContact() : x === previousStart ? scan.xMin : x);
+}
+
+function announce(message) {
+  $('input-status').hidden = !message;
+  $('input-status').textContent = message;
+}
+
+function updateParameter(key, input, commit) {
+  const number = fields[key].number;
+  const { min, label } = limits[key], max = maxFor(key);
+  const value = input.valueAsNumber;
+  const valid = Number.isFinite(value) && value >= min && value <= max;
+  const rangeMessage = `${label} must be between ${min} and ${max} nm.`;
+  if (!commit) {
+    if (valid) number.removeAttribute('aria-invalid');
+    else number.setAttribute('aria-invalid', 'true');
+    announce(valid ? '' : rangeMessage);
+    return;
+  }
+  number.removeAttribute('aria-invalid');
+  const next = Number.isFinite(value) ? clamp(Math.round(value * 10) / 10, min, max) : sample[key];
+  let message = valid ? '' : `${rangeMessage} Using ${next} nm.`;
+  sample[key] = next;
+  if (sample.height > sample.radius) {
+    sample.height = sample.radius;
+    message += `${message ? ' ' : ''}Ridge height reduced to ${sample.height} nm to match the tip radius.`;
+  }
+  stop();
+  updateSample();
+  announce(message);
+}
+
+for (const [key, { label, symbol, min }] of Object.entries(limits)) {
+  const holder = document.createElement('div');
+  holder.innerHTML = `
+    <div class="field">
+      <label for="${key}">${label} <var>${symbol}</var></label>
+      <span class="unit"><input id="${key}-number" type="number" min="${min}" step="0.1"
+        aria-label="${label} in nanometers" aria-describedby="input-status"> nm</span>
+    </div>
+    <input id="${key}" type="range" min="${min}" step="0.1">`;
+  $('fields').append(holder);
+  const number = $(`${key}-number`), range = $(key);
+  fields[key] = { number, range };
+  range.addEventListener('input', () => updateParameter(key, range, true));
+  number.addEventListener('input', () => updateParameter(key, number, false));
+  number.addEventListener('change', () => updateParameter(key, number, true));
+  number.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      number.blur();
+    }
+  });
+}
+
+function legendItems() {
+  const common = [['True ridge', ink.ridge, 'dash']];
+  const half = ['Half height', ink.amber, 'dash'];
+  if (mode === 'compare') return [
+    ...common, ['R = 5 nm scan', ink.blue, 'dash'], ['R = 10 nm scan', ink.teal, 'solid'], half,
+  ];
+  return [
+    ...common, ['Tip trajectory', ink.teal, 'solid'], half, ['Spherical tip', ink.tip, 'solid'],
+    ['Tip apex', ink.violet, 'diamond'], ['Contact point', ink.amber, 'dot'],
+  ];
+}
+
+function showMode(next) {
+  stop();
+  mode = next;
+  const active = mode === 'scan';
+  $('figure').dataset.mode = mode;
+  for (const id of ['parameters', 'animation', 'readings']) $(id).hidden = !active;
+  for (const id of ['fixed-sample', 'comparison-results']) $(id).hidden = active;
+  $('scan-mode').setAttribute('aria-pressed', active);
+  $('compare-mode').setAttribute('aria-pressed', !active);
+  $('figure-title').textContent = active ? 'Scan profile' : 'Two tips on the same ridge';
+  canvas.setAttribute('aria-label', active
+    ? 'True and simulated profiles, tip apex, and actual contact. The inset uses equal scales.'
+    : 'True profile and 5 and 10 nanometer tip scans, with four half-height crossings on shared axes.');
+  canvas.setAttribute('aria-describedby', active ? 'tip-info readings scale-note' : 'comparison-results scale-note');
+  $('legend').replaceChildren(...legendItems().map(([label, color, style]) => {
+    const li = document.createElement('li'), swatch = document.createElement('span');
+    swatch.className = 'swatch';
+    swatch.dataset.style = style;
+    swatch.style.setProperty('--key', color);
+    swatch.setAttribute('aria-hidden', 'true');
+    li.append(swatch, label);
+    return li;
+  }));
+  draw();
+}
+
+for (const t of comparison.traces) {
+  const row = $('comparison-body').insertRow();
+  const label = document.createElement('th');
+  label.scope = 'row';
+  label.textContent = `${t.radius} nm`;
+  label.style.color = t.radius === 5 ? ink.blue : ink.teal;
+  row.append(label);
+  row.insertCell().textContent = `${two(t.measured)} nm`;
+  row.insertCell().textContent = `${two(increase(t, comparison.width))} nm`;
+  row.insertCell().textContent = `${two(percent(t, comparison.width))}%`;
+}
+
+play.addEventListener('click', () => {
+  if (frame !== null) return stop();
+  if (x >= scan.xMax) place(scan.xMin);
+  lastFrameTime = performance.now();
+  play.textContent = 'Pause';
+  function advance(now) {
+    advancePosition(now);
+    if (x === scan.xMax) stop();
+    else frame = requestAnimationFrame(advance);
+  }
+  frame = requestAnimationFrame(advance);
+});
+speedControl.addEventListener('change', () => {
+  if (frame !== null) {
+    // Apply the previous speed up to the instant the setting changes.
+    advancePosition(performance.now());
+    if (x === scan.xMax) stop();
+  }
+  speed = Number(speedControl.value);
+});
+$('restart').addEventListener('click', () => { stop(); place(scan.xMin); });
+$('early-contact').addEventListener('click', () => { stop(); place(edgeContact()); });
+position.addEventListener('input', () => { stop(); place(position.valueAsNumber); });
+$('reset-parameters').addEventListener('click', () => {
+  stop();
+  Object.assign(sample, benchmark);
+  for (const { number } of Object.values(fields)) number.removeAttribute('aria-invalid');
+  announce('');
+  x = undefined;
+  updateSample();
+});
+$('scan-mode').addEventListener('click', () => showMode('scan'));
+$('compare-mode').addEventListener('click', () => showMode('compare'));
+updateSample();
+showMode('scan');
+new ResizeObserver(draw).observe(canvas);
+const recoveryColors = {
+  ink: '#1b2f2b', muted: '#4f625b', teal: '#087b72', blue: '#3259a8', amber: '#ae5422',
+  grid: '#e0e9e4', axis: '#82978e', softTeal: '#edf7f3', tealEdge: '#b6d8ce',
+};
+
+function recoveryTicks(min, max, count) {
+  const span = max - min;
+  if (!Number.isFinite(span) || span <= 0) return [];
+  const ideal = span / count;
+  const power = 10 ** Math.floor(Math.log10(ideal));
+  const step = [1, 2, 2.5, 5, 10].find(n => n * power >= ideal) * power;
+  const first = Math.ceil(min / step - 1e-8), last = Math.floor(max / step + 1e-8);
+  if (!(step > 0) || !Number.isSafeInteger(first) || !Number.isSafeInteger(last) || last - first > 30) {
+    return [min, min + span / 2, max];
+  }
+  const ticks = [];
+  for (let i = first; i <= last; i++) {
+    ticks.push(Number((i * step).toPrecision(9)));
+  }
+  return ticks;
+}
+
+function recoverySvg(svg, size, fallbackHeight, title, description) {
+  const width = Math.max(294, Math.round(size?.width || svg.getBoundingClientRect().width || 860));
+  const height = Math.round(size?.height || fallbackHeight);
+  const small = width < 570;
+  const font = small ? 11 : 13;
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  svg.setAttribute('width', width);
+  svg.setAttribute('height', height);
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', title);
+  svg.replaceChildren();
+
+  function add(name, attributes, content) {
+    const item = svg.ownerDocument.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const [key, value] of Object.entries(attributes)) item.setAttribute(key, value);
+    if (content !== undefined) item.textContent = content;
+    svg.append(item);
+    return item;
+  }
+
+  function line(x1, y1, x2, y2, stroke = recoveryColors.grid, extra = {}) {
+    return add('line', { x1, y1, x2, y2, stroke, ...extra });
+  }
+
+  function text(value, x, y, options = {}) {
+    return add('text', {
+      x, y, fill: recoveryColors.ink, 'font-family': 'system-ui, sans-serif',
+      'font-size': font, 'text-anchor': 'middle', 'dominant-baseline': 'central', ...options,
+    }, value);
+  }
+
+  function dot(cx, cy, color, radius = 5) {
+    add('circle', { cx, cy, r: radius, fill: color, stroke: '#fff', 'stroke-width': 1.7 });
+  }
+
+  function capsule(label, x, y, color = recoveryColors.teal, left = 6, right = width - 6) {
+    const boxWidth = Math.max(40, label.length * font * 0.57 + 16);
+    const center = Math.max(left + boxWidth / 2, Math.min(right - boxWidth / 2, x));
+    add('rect', { x: center - boxWidth / 2, y: y - 10, width: boxWidth, height: 20, rx: 10,
+      fill: '#fff', stroke: color === recoveryColors.amber ? '#e6c6b7' : recoveryColors.tealEdge });
+    text(label, center, y, { fill: color, 'font-weight': 650 });
+  }
+
+  add('title', {}, title);
+  add('desc', {}, description);
+  add('rect', { x: 0, y: 0, width, height, fill: '#fff' });
+  return { width, height, small, font, add, line, text, dot, capsule };
+}
+
+function drawRecoveryChart(svg, data, size) {
+  const { minRadius, maxRadius, height, width, lower, upper } = data;
+  const colors = recoveryColors;
+  const oneRadius = minRadius === maxRadius;
+  const plot = recoverySvg(svg, size, 325, 'Corrected ridge width by assumed tip radius',
+    oneRadius ? 'The marked value is the correction for the selected tip radius.' :
+      'Corrected width decreases as the assumed tip radius increases. Both selected endpoints are marked.');
+  const { add, line, text, dot, capsule } = plot;
+  const left = plot.small ? 54 : 69;
+  const right = plot.width - 18;
+  const top = 18;
+  const bottom = plot.height - 53;
+  const yTitleX = plot.small ? 11 : 14;
+  const correct = radius => width - 2 * Math.sqrt(height) * Math.sqrt(radius - height / 4);
+
+  // A single known radius is a single measurement. The faint neighboring curve is context only.
+  const radiusPadding = Math.max(0.15, 0.09 * minRadius);
+  const largestPhysicalRadius = (width / (2 * Math.sqrt(height))) ** 2 + height / 4;
+  const first = oneRadius ? Math.max(height, minRadius - radiusPadding) : minRadius;
+  const last = oneRadius ? Math.max(maxRadius, Math.min(largestPhysicalRadius, maxRadius + radiusPadding)) : maxRadius;
+  const radiusSpan = Math.max(last - first, radiusPadding * 0.55);
+  const xMin = Math.max(0, first - radiusSpan * 0.12);
+  const xMax = Math.min(Number.MAX_VALUE, Math.max(last + radiusSpan * 0.12, xMin + 0.45 * radiusSpan));
+  const low = Math.max(0, Math.min(lower, correct(last)));
+  const high = Math.max(upper, correct(first));
+  const widthMargin = Math.max(high * 0.005, (high - low) * 0.35, Number.MIN_VALUE);
+  const zMin = Math.max(0, low - widthMargin);
+  const zMax = Math.min(Number.MAX_VALUE, high + widthMargin);
+  const x = radius => left + (radius - xMin) / (xMax - xMin) * (right - left);
+  const y = corrected => bottom - (corrected - zMin) / (zMax - zMin) * (bottom - top);
+  const tickLabel = value => value >= 1e5 || (value > 0 && value < 0.001) ? value.toExponential(2) : value;
+  const xs = recoveryTicks(xMin, xMax, plot.small ? 5 : 8);
+  const ys = recoveryTicks(zMin, zMax, 5);
+
+  for (const value of xs) {
+    const px = x(value);
+    line(px, top, px, bottom);
+    line(px, bottom, px, bottom + 4, colors.axis);
+    text(tickLabel(value), px, bottom + 15, { fill: colors.muted });
+  }
+  for (const value of ys) {
+    const py = y(value);
+    line(left, py, right, py);
+    line(left - 4, py, left, py, colors.axis);
+    text(tickLabel(value), left - 8, py, { fill: colors.muted, 'text-anchor': 'end' });
+  }
+  line(left, top, left, bottom, colors.axis);
+  line(left, bottom, right, bottom, colors.axis);
+  text('Assumed tip radius (nm)', (left + right) / 2, plot.height - 11, { 'font-weight': 650 });
+  text('Corrected ridge width (nm)', yTitleX, (top + bottom) / 2, {
+    'font-weight': 650, transform: `rotate(-90 ${yTitleX} ${(top + bottom) / 2})`,
+  });
+
+  const curve = Array.from({ length: 97 }, (_, i) => {
+    const radius = first + (last - first) * (i / 96);
+    return `${x(radius).toFixed(2)},${y(Math.max(0, correct(radius))).toFixed(2)}`;
+  }).join(' ');
+  add('polyline', { points: curve, fill: 'none', stroke: oneRadius ? '#71a89b' : colors.teal,
+    'stroke-width': oneRadius ? 2 : 3.5, 'stroke-linejoin': 'round',
+    'stroke-linecap': 'round', 'stroke-dasharray': oneRadius ? '5 5' : 'none' });
+
+  const endpoints = oneRadius ? [[minRadius, upper]] : [[minRadius, upper], [maxRadius, lower]];
+  endpoints.forEach(([radius, corrected], i) => {
+    const px = x(radius), py = y(corrected);
+    line(px, py, px, bottom, colors.tealEdge, { 'stroke-dasharray': '3 4' });
+    dot(px, py, colors.teal, 5.7);
+    const correctedLabel = corrected >= 1e7 || (corrected > 0 && corrected < 0.005)
+      ? corrected.toExponential(2) : corrected.toFixed(2);
+    capsule(`${tickLabel(Number(radius.toPrecision(7)))} nm → ${correctedLabel} nm`, px,
+      i === 0 ? Math.max(12, py - 21) : Math.min(bottom - 10, py + 21), colors.teal, left + 2, right - 2);
+  });
+  return svg;
+}
+
+function drawUncertaintyChart(svg, { rows, activeHeight, truth }, size) {
+  const colors = recoveryColors;
+  const intervals = [...rows].sort((a, b) => a.height - b.height);
+  const plot = recoverySvg(svg, size, 293 + Math.max(0, intervals.length - 5) * 35,
+    'Recovered ridge-width intervals by ridge height',
+    `Each bar is a recovered width interval. The dashed guide is the true width of ${truth} nanometers. ` +
+    `The highlighted interval uses a ridge height of ${activeHeight} nanometers.`);
+  const { add, line, text, dot, capsule } = plot;
+  const left = plot.small ? 49 : 63;
+  const right = plot.width - 20;
+  const top = 35;
+  const bottom = plot.height - 52;
+  const rowSpacing = (bottom - top) / intervals.length;
+  const greatestOffset = Math.max(...intervals.flatMap(row => [Math.abs(row.lower - truth), Math.abs(row.upper - truth)]));
+  const extent = Math.max(3, Math.ceil(greatestOffset + 0.35));
+  const x = value => left + (value - truth + extent) * (right - left) / (2 * extent);
+  const xs = recoveryTicks(truth - extent, truth + extent, plot.small ? 6 : 9);
+  const isActive = row => Math.abs(row.height - activeHeight) < 1e-8;
+
+  for (const [i, row] of intervals.entries()) {
+    const y = top + rowSpacing * (i + 0.5);
+    if (isActive(row)) {
+      add('rect', { x: left - 1, y: y - rowSpacing * 0.46, width: right - left + 2,
+        height: rowSpacing * 0.92, rx: 6, fill: colors.softTeal, stroke: colors.tealEdge });
+    }
+    line(left, y, right, y, colors.grid);
+    text(Number(row.height.toPrecision(8)), left - 8, y, {
+      fill: isActive(row) ? colors.teal : colors.muted, 'text-anchor': 'end', 'font-weight': isActive(row) ? 700 : 500,
+    });
+  }
+  for (const value of xs) {
+    const px = x(value);
+    line(px, top, px, bottom);
+    line(px, bottom, px, bottom + 4, colors.axis);
+    text(value, px, bottom + 15, { fill: colors.muted });
+  }
+  line(left, bottom, right, bottom, colors.axis);
+  line(x(truth), top - 3, x(truth), bottom, colors.amber, { 'stroke-width': 1.7, 'stroke-dasharray': '5 4' });
+  capsule(`True width ${Number(truth.toPrecision(8))} nm`, x(truth), 17, colors.amber);
+
+  for (const [i, row] of intervals.entries()) {
+    const active = isActive(row);
+    const py = top + rowSpacing * (i + 0.5) + (active ? 5 : 0);
+    const a = x(row.lower), b = x(row.upper);
+    const color = active ? colors.teal : colors.blue;
+    line(a, py, b, py, color, { 'stroke-width': active ? 4.4 : 3.1, 'stroke-linecap': 'round' });
+    dot(a, py, color, active ? 5.4 : 4.4);
+    dot(b, py, color, active ? 5.4 : 4.4);
+    if (active) text(`${row.lower.toFixed(2)}–${row.upper.toFixed(2)} nm`, (a + b) / 2, py - 11,
+      { fill: colors.teal, 'font-size': plot.font - 1, 'font-weight': 700, 'paint-order': 'stroke',
+        stroke: colors.softTeal, 'stroke-width': 3, 'stroke-linejoin': 'round' });
+  }
+  text('Recovered width interval (nm)', (left + right) / 2, plot.height - 11, { 'font-weight': 650 });
+  const yTitleX = plot.small ? 11 : 14;
+  text('Ridge height (nm)', yTitleX, (top + bottom) / 2, {
+    'font-weight': 650, transform: `rotate(-90 ${yTitleX} ${(top + bottom) / 2})`,
+  });
+  return svg;
+}
+// Record the drawing operations used by drawAFMChart as native SVG elements.
+let forwardSVGCount = 0;
+
+function forwardSVG(scene, { width, height }) {
+  const namespace = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(namespace, 'svg');
+  svg.setAttribute('width', width);
+  svg.setAttribute('height', height);
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  const prefix = `afm-forward-${++forwardSVGCount}`;
+  let definitionCount = 0;
+  let parent = svg;
+  let transform = new DOMMatrix();
+  let dash = [];
+  let path = [];
+  const stack = [];
+  const measurement = document.createElement('canvas').getContext('2d');
+
+  function element(name, attributes = {}, container = parent) {
+    const node = document.createElementNS(namespace, name);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    container.append(node);
+    return node;
+  }
+
+  const definitions = element('defs');
+
+  function position(value) {
+    return Number(value.toFixed(4));
+  }
+
+  function command(code, ...values) {
+    path.push(code + values.map(position).join(' '));
+  }
+
+  function draw(name, attributes, container = parent) {
+    const node = element(name, attributes, container);
+    if (!transform.isIdentity) {
+      const matrix = [transform.a, transform.b, transform.c, transform.d, transform.e, transform.f];
+      node.setAttribute('transform', `matrix(${matrix.map(position).join(' ')})`);
+    }
+    return node;
+  }
+
+  function paint(property, value) {
+    if (typeof value !== 'string') return { [property]: `url(#${value.id})` };
+    if (/^#[0-9a-f]{8}$/i.test(value)) {
+      const opacity = property === 'stop-color' ? 'stop-opacity' : `${property}-opacity`;
+      return { [property]: value.slice(0, 7), [opacity]: position(parseInt(value.slice(7), 16) / 255) };
+    }
+    return { [property]: value };
+  }
+
+  function currentPath(attributes, container = parent) {
+    if (path.length) draw('path', { d: path.join(' '), ...attributes }, container);
+  }
+
+  const defaults = {
+    fillStyle: '#000', strokeStyle: '#000', lineWidth: 1, lineJoin: 'miter',
+    font: '10px sans-serif', textAlign: 'start', textBaseline: 'alphabetic',
+  };
+  const styleNames = Object.keys(defaults);
+  const ctx = {
+    ...defaults,
+    setTransform(a, b, c, d, e, f) {
+      transform = new DOMMatrix([a, b, c, d, e, f]);
+    },
+    translate(x, y) {
+      transform = transform.translate(x, y);
+    },
+    rotate(radians) {
+      transform = transform.rotate(radians * 180 / Math.PI);
+    },
+    save() {
+      const styles = Object.fromEntries(styleNames.map(name => [name, ctx[name]]));
+      stack.push({ styles, transform, parent, dash });
+    },
+    restore() {
+      const state = stack.pop();
+      if (!state) return;
+      ({ transform, parent, dash } = state);
+      Object.assign(ctx, state.styles);
+    },
+    beginPath() { path = []; },
+    closePath() { command('Z'); },
+    moveTo(x, y) { command('M', x, y); },
+    lineTo(x, y) { command(path.length ? 'L' : 'M', x, y); },
+    rect(x, y, w, h) {
+      command('M', x, y);
+      command('h', w);
+      command('v', h);
+      command('h', -w);
+      command('Z');
+    },
+    roundRect(x, y, w, h, radius) {
+      const r = Math.min(radius, w / 2, h / 2);
+      const right = x + w, bottom = y + h;
+      command('M', x + r, y);
+      command('H', right - r);
+      command('A', r, r, 0, 0, 1, right, y + r);
+      command('V', bottom - r);
+      command('A', r, r, 0, 0, 1, right - r, bottom);
+      command('H', x + r);
+      command('A', r, r, 0, 0, 1, x, bottom - r);
+      command('V', y + r);
+      command('A', r, r, 0, 0, 1, x + r, y);
+      command('Z');
+    },
+    ellipse(x, y, rx, ry, rotation, start, end, counterclockwise = false) {
+      const direction = counterclockwise ? -1 : 1;
+      const turn = Math.PI * 2;
+      const delta = direction * (end - start);
+      const sweep = delta >= turn ? turn : ((delta % turn) + turn) % turn;
+      const parts = sweep === turn ? 2 : 1;
+      const angle = direction * sweep / parts;
+      const cos = Math.cos(rotation), sin = Math.sin(rotation);
+      function point(t) {
+        const dx = rx * Math.cos(t), dy = ry * Math.sin(t);
+        return [x + dx * cos - dy * sin, y + dx * sin + dy * cos];
+      }
+      ctx.lineTo(...point(start));
+      if (!sweep) return;
+      for (let part = 1; part <= parts; part++) {
+        command('A', rx, ry, rotation * 180 / Math.PI, Math.abs(angle) > Math.PI ? 1 : 0,
+          counterclockwise ? 0 : 1, ...point(start + angle * part));
+      }
+    },
+    arc(x, y, radius, start, end, counterclockwise) {
+      ctx.ellipse(x, y, radius, radius, 0, start, end, counterclockwise);
+    },
+    clip() {
+      const id = `${prefix}-clip-${++definitionCount}`;
+      const clip = element('clipPath', { id, clipPathUnits: 'userSpaceOnUse' }, definitions);
+      currentPath({}, clip);
+      parent = element('g', { 'clip-path': `url(#${id})` });
+    },
+    setLineDash(pattern) { dash = [...pattern]; },
+    stroke() {
+      const attributes = {
+        fill: 'none', ...paint('stroke', ctx.strokeStyle), 'stroke-width': ctx.lineWidth,
+        'stroke-linejoin': ctx.lineJoin,
+      };
+      if (dash.length) attributes['stroke-dasharray'] = dash.join(' ');
+      currentPath(attributes);
+    },
+    fill() { currentPath(paint('fill', ctx.fillStyle)); },
+    fillRect(x, y, w, h) {
+      draw('rect', { x: position(x), y: position(y), width: position(w), height: position(h),
+        ...paint('fill', ctx.fillStyle) });
+    },
+    createLinearGradient(x1, y1, x2, y2) {
+      const id = `${prefix}-gradient-${++definitionCount}`;
+      const gradient = element('linearGradient', {
+        id, gradientUnits: 'userSpaceOnUse',
+        x1: position(x1), y1: position(y1), x2: position(x2), y2: position(y2),
+      }, definitions);
+      return {
+        id,
+        addColorStop(offset, color) { element('stop', { offset, ...paint('stop-color', color) }, gradient); },
+      };
+    },
+    measureText(label) {
+      measurement.font = ctx.font;
+      measurement.textBaseline = ctx.textBaseline;
+      return measurement.measureText(label);
+    },
+    fillText(label, x, y) {
+      const metrics = ctx.measureText(label);
+      const [, weight = '400', size, family] = ctx.font.match(/^(?:(\d+)\s+)?([\d.]+)px\s+(.+)$/);
+      const anchors = { center: 'middle', right: 'end', end: 'end' };
+      const node = draw('text', {
+        x: position(x), y: position(y - metrics.alphabeticBaseline),
+        'font-family': family, 'font-size': size, 'font-weight': weight,
+        'text-anchor': anchors[ctx.textAlign] || 'start', 'dominant-baseline': 'alphabetic',
+        ...paint('fill', ctx.fillStyle),
+      });
+      node.textContent = label;
+    },
+  };
+
+  const canvas = { width, height, getBoundingClientRect: () => ({ width, height }), getContext: () => ctx };
+  drawAFMChart(canvas, scene, { width, height, pixelRatio: 1 });
+  return svg;
+}
+const valueOf = id => $(id).valueAsNumber;
+const svgNamespace = 'http://www.w3.org/2000/svg';
+const exportControls = [$('download-figure'), $('download-svg')];
+const inverseFields = ['measurement-width', 'measurement-height', 'known-radius', 'min-radius', 'max-radius'];
+let activity = 'scan';
+let recovered;
+
+function messageAt(id, message) {
+  const output = $(id);
+  output.textContent = message;
+  output.hidden = !message;
+}
+
+const numeric = value => {
+  const magnitude = Math.abs(value);
+  if (magnitude > 0 && (magnitude < 0.005 || magnitude >= 1e7)) return value.toExponential(2);
+  return two(value);
+};
+const nm = value => `${numeric(value)} nm`;
+const rangeNm = (min, max) => min === max ? nm(min) : `${numeric(min)}–${nm(max)}`;
+
+// The inverse accepts only the measured width, height and assumed radii.
+function correctWidth(width, height, minRadius, maxRadius = minRadius) {
+  if (!Number.isFinite(width) || width <= 0) return { error: 'Enter a positive measured half-height width W.' };
+  if (!Number.isFinite(height) || height <= 0) return { error: 'Enter a positive ridge height h.' };
+  if (![minRadius, maxRadius].every(r => Number.isFinite(r) && r > 0)) {
+    return { error: 'Each assumed tip radius must be positive.' };
+  }
+  if (minRadius > maxRadius) return { error: 'Radius range is reversed. The minimum radius must be at most the maximum radius.' };
+  if (height > minRadius) {
+    return { error: `The model requires h ≤ R for every assumed radius. The height ${nm(height)} exceeds the smallest radius ${nm(minRadius)}.` };
+  }
+  // Factoring the product keeps the evaluation stable for large or small inputs.
+  const broadening = radius => 2 * Math.sqrt(height) * Math.sqrt(radius - height / 4);
+  const minRemoved = broadening(minRadius), maxRemoved = broadening(maxRadius);
+  if (!Number.isFinite(maxRemoved)) return { error: 'The inputs are too large to calculate a finite broadening.' };
+  const lower = width - maxRemoved, upper = width - minRemoved;
+  if (lower <= 0 || !Number.isFinite(lower)) {
+    const radiusLabel = minRadius === maxRadius ? 'The assumed radius' : 'The maximum radius';
+    return { error: `${radiusLabel} (${nm(maxRadius)}) removes ${nm(maxRemoved)} from W = ${nm(width)}, leaving no positive corrected width at that radius.` };
+  }
+  return { width, height, minRadius, maxRadius, lower, upper, minRemoved, maxRemoved };
+}
+
+function chartSize(id) {
+  const width = $(id).clientWidth;
+  return { width, height: width < 520 ? 315 : 373 };
+}
+
+function setIntervalReading(id, result) {
+  const target = $(id);
+  target.textContent = result.error ? '—' : rangeNm(result.lower, result.upper);
+  if (result.error) {
+    delete target.dataset.lower;
+    delete target.dataset.upper;
+  } else {
+    target.dataset.lower = result.lower;
+    target.dataset.upper = result.upper;
+  }
+}
+
+function refreshRecovery() {
+  const isKnown = $('recovery-mode').value === 'known';
+  $('known-setting').hidden = !isKnown;
+  $('range-settings').hidden = isKnown;
+  const radius = valueOf(isKnown ? 'known-radius' : 'min-radius');
+  recovered = correctWidth(valueOf('measurement-width'), valueOf('measurement-height'), radius,
+    isKnown ? radius : valueOf('max-radius'));
+  const valid = !recovered.error;
+  $('recovery-width-label').textContent = isKnown ? 'Corrected width' : 'Corrected width range';
+  setIntervalReading('recovery-width', recovered);
+  $('recovery-broadening').textContent = valid ? rangeNm(recovered.minRemoved, recovered.maxRemoved) : '—';
+  $('recovery-measured').textContent = valid ? nm(recovered.width) : '—';
+  $('recovery-chart').toggleAttribute('hidden', !valid);
+  $('recovery-placeholder').hidden = valid;
+  messageAt('recovery-error', recovered.error || '');
+  if (activity === 'recover') {
+    setExportAvailability();
+    if (valid) drawRecoveryChart($('recovery-chart'), recovered, chartSize('recovery-plot'));
+  }
+}
+
+const uncertaintySettings = { width: 20, actualRadius: 10, minRadius: 8, maxRadius: 12 };
+const referenceHeights = [1, 2, 4, 6, 8];
+let uncertaintyHeight = 4;
+let uncertaintyRows;
+
+function scanAtHeight(height) {
+  const { width, actualRadius, minRadius, maxRadius } = uncertaintySettings;
+  const scanModel = scene('scan', { width, height }, [actualRadius]);
+  const apparent = scanModel.traces[0].measured;
+  const { lower, upper } = correctWidth(apparent, height, minRadius, maxRadius);
+  return { height, apparent, lower, upper };
+}
+
+const referenceRows = referenceHeights.map(scanAtHeight);
+
+function drawUncertainty() {
+  if (activity !== 'uncertainty') return;
+  const width = $('uncertainty-plot').clientWidth;
+  drawUncertaintyChart($('uncertainty-chart'), {
+    rows: uncertaintyRows, activeHeight: uncertaintyHeight, truth: uncertaintySettings.width,
+  }, { width, height: width < 520 ? 325 : 373 });
+}
+
+function refreshUncertainty(height, syncNumber = true) {
+  uncertaintyHeight = height;
+  // Recompute the selected profile and its half-height crossings on every change.
+  const row = scanAtHeight(height);
+  uncertaintyRows = [...referenceRows.filter(r => r.height !== height), row];
+  $('uncertainty-height').value = height;
+  $('uncertainty-height').setAttribute('aria-valuetext', `${height} nanometers`);
+  if (syncNumber) $('uncertainty-height-number').value = height;
+  $('height-4').setAttribute('aria-pressed', height === 4);
+  $('height-8').setAttribute('aria-pressed', height === 8);
+  $('uncertainty-apparent').textContent = nm(row.apparent);
+  $('uncertainty-apparent').dataset.value = row.apparent;
+  setIntervalReading('uncertainty-range', row);
+  $('uncertainty-span').textContent = nm(row.upper - row.lower);
+  drawUncertainty();
+}
+
+function updateUncertaintyFromNumber(commit) {
+  const value = valueOf('uncertainty-height-number');
+  const valid = Number.isFinite(value) && value >= 0.1 && value <= 8;
+  if (!valid) {
+    messageAt('uncertainty-error', 'Enter a height from 0.1 to 8 nm. The assumed radius must be at least the ridge height.');
+    if (commit) $('uncertainty-height-number').value = uncertaintyHeight;
+    return;
+  }
+  messageAt('uncertainty-error', '');
+  refreshUncertainty(Math.round(value * 10) / 10, commit);
+}
+
+function setExportAvailability() {
+  const disabled = activity === 'recover' && Boolean(recovered?.error);
+  for (const button of exportControls) button.disabled = disabled;
+}
+
+function showActivity(next) {
+  stop();
+  activity = next;
+  for (const name of ['scan', 'recover', 'uncertainty']) {
+    $(`panel-${name}`).hidden = name !== next;
+    $(`view-${name}`).setAttribute('aria-pressed', name === next);
+  }
+  messageAt('export-status', '');
+  if (next === 'scan') draw();
+  if (next === 'recover') refreshRecovery();
+  if (next === 'uncertainty') drawUncertainty();
+  setExportAvailability();
+}
+
+function svgNode(name, attributes = {}, value) {
+  const node = document.createElementNS(svgNamespace, name);
+  for (const [key, entry] of Object.entries(attributes)) node.setAttribute(key, entry);
+  if (value !== undefined) node.textContent = value;
+  return node;
+}
+
+function addFigureLegend(svg, keys) {
+  const y = 93;
+  const ruler = document.createElement('canvas').getContext('2d');
+  ruler.font = '13px system-ui, sans-serif';
+  let x = 25;
+  for (const [label, color, kind] of keys) {
+    if (kind === 'diamond') svg.append(svgNode('polygon', { points: `${x + 11},${y - 5} ${x + 16},${y} ${x + 11},${y + 5} ${x + 6},${y}`, fill: color }));
+    else if (kind === 'dot') svg.append(svgNode('circle', { cx: x + 11, cy: y, r: 4.5, fill: color }));
+    else svg.append(svgNode('line', { x1: x, x2: x + 22, y1: y, y2: y, stroke: color,
+      'stroke-width': 2.6, 'stroke-dasharray': kind === 'dash' ? '6 4' : 'none' }));
+    svg.append(svgNode('text', { x: x + 29, y: y + 4, fill: '#273f37', 'font-size': 13 }, label));
+    x += 48 + ruler.measureText(label).width;
+  }
+}
+
+function currentFigure() {
+  const width = 1120, margin = 24, top = 111;
+  const size = { width: width - 2 * margin, height: 430 };
+  const height = top + size.height + 31;
+  let chart, title, subtitle, detail, footer, filename;
+  if (activity === 'scan') {
+    const s = current(), comparing = mode === 'compare';
+    chart = forwardSVG(s, size);
+    title = comparing ? 'Two spherical tips on the same ridge' : 'Simulated AFM line scan';
+    subtitle = `${comparing ? 'R = 5 and 10 nm' : `R = ${sample.radius} nm`}  ·  h = ${s.height} nm  ·  w = ${s.width} nm  ·  h/2 = ${nm(s.halfHeight)}`;
+    footer = 'Model predictions · Main plot uses separate x and z scales';
+    filename = comparing ? 'afm-tip-comparison' : 'afm-ridge-scan';
+  } else if (activity === 'recover') {
+    if (recovered.error) throw new Error('Enter a valid measurement and radius before exporting.');
+    chart = drawRecoveryChart(svgNode('svg'), recovered, size);
+    title = 'Recovering true ridge width';
+    subtitle = `W = ${nm(recovered.width)}  ·  h = ${nm(recovered.height)}  ·  Assumed R = ${rangeNm(recovered.minRadius, recovered.maxRadius)}`;
+    detail = `Corrected width ${rangeNm(recovered.lower, recovered.upper)}`;
+    footer = 'Model predictions · Only the assumed tip radius varies';
+    filename = 'afm-width-recovery';
+  } else {
+    const row = uncertaintyRows.find(item => item.height === uncertaintyHeight);
+    chart = drawUncertaintyChart(svgNode('svg'), { rows: uncertaintyRows, activeHeight: uncertaintyHeight, truth: uncertaintySettings.width }, size);
+    title = 'Tip radius uncertainty across ridge heights';
+    subtitle = 'True width 20 nm  ·  Simulated R = 10 nm  ·  Assumed R = 8–12 nm';
+    detail = `Selected h = ${nm(row.height)}  ·  W = ${nm(row.apparent)}  ·  Corrected width ${rangeNm(row.lower, row.upper)}`;
+    footer = 'Model predictions · All intervals share one width scale';
+    filename = 'afm-radius-uncertainty';
+  }
+  const sheet = svgNode('svg', { width, height, viewBox: `0 0 ${width} ${height}`,
+    'font-family': 'system-ui, sans-serif', role: 'img', 'aria-label': title });
+  sheet.append(svgNode('title', {}, title), svgNode('rect', { width, height, fill: '#fafbf7' }),
+    svgNode('rect', { x: margin, y: 18, width: 3, height: 52, fill: '#0b5750' }),
+    svgNode('text', { x: 37, y: 39, fill: '#1b2f2b', 'font-size': 28, 'font-family': 'Georgia, serif', 'font-weight': 700 }, title),
+    svgNode('text', { x: 37, y: 64, fill: '#465c55', 'font-size': 15 }, subtitle));
+  if (activity === 'scan') addFigureLegend(sheet, legendItems());
+  else sheet.append(svgNode('text', { x: margin, y: 96, fill: '#0b5750', 'font-size': 15, 'font-weight': 650 }, detail));
+  chart.setAttribute('x', margin);
+  chart.setAttribute('y', top);
+  sheet.append(chart, svgNode('rect', { x: margin, y: top, width: size.width, height: size.height,
+    fill: 'none', stroke: '#d4e3d9' }),
+    svgNode('text', { x: margin, y: height - 10, fill: '#465c55', 'font-size': 13 }, footer));
+  return { sheet, width, height, filename };
+}
+
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+async function saveFigure(format) {
+  messageAt('export-status', '');
+  try {
+    const { sheet, width, height, filename } = currentFigure();
+    const svg = new Blob([new XMLSerializer().serializeToString(sheet)], { type: 'image/svg+xml;charset=utf-8' });
+    if (format === 'svg') {
+      saveBlob(svg, `${filename}.svg`);
+      return;
+    }
+    const url = URL.createObjectURL(svg);
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const raster = document.createElement('canvas');
+      raster.width = width * 2;
+      raster.height = height * 2;
+      raster.getContext('2d').drawImage(image, 0, 0, raster.width, raster.height);
+      const png = await new Promise(resolve => raster.toBlob(resolve, 'image/png'));
+      if (!png) throw new Error('The browser could not encode the PNG.');
+      saveBlob(png, `${filename}.png`);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  } catch (error) {
+    messageAt('export-status', `Could not download the figure. ${error.message}`);
+  }
+}
+
+for (const name of ['scan', 'recover', 'uncertainty']) $(`view-${name}`).addEventListener('click', () => showActivity(name));
+for (const id of inverseFields) $(id).addEventListener('input', () => {
+  messageAt('import-status', '');
+  refreshRecovery();
+});
+$('recovery-mode').addEventListener('change', refreshRecovery);
+$('use-current-scan').addEventListener('click', () => {
+  // Import observations, with no dependency on the true width used to generate them.
+  $('measurement-width').value = Number(scan.traces[0].measured.toFixed(6));
+  $('measurement-height').value = scan.height;
+  refreshRecovery();
+  messageAt('import-status', 'Copied the apparent width and height.');
+});
+$('uncertainty-height').addEventListener('input', () => {
+  messageAt('uncertainty-error', '');
+  refreshUncertainty(valueOf('uncertainty-height'));
+});
+$('uncertainty-height-number').addEventListener('input', () => updateUncertaintyFromNumber(false));
+$('uncertainty-height-number').addEventListener('change', () => updateUncertaintyFromNumber(true));
+for (const height of [4, 8]) $(`height-${height}`).addEventListener('click', () => {
+  messageAt('uncertainty-error', '');
+  refreshUncertainty(height);
+});
+$('download-figure').addEventListener('click', () => saveFigure('png'));
+$('download-svg').addEventListener('click', () => saveFigure('svg'));
+const chartObserver = new ResizeObserver(() => {
+  if (activity === 'recover' && recovered && !recovered.error) {
+    drawRecoveryChart($('recovery-chart'), recovered, chartSize('recovery-plot'));
+  }
+  if (activity === 'uncertainty') drawUncertainty();
+});
+chartObserver.observe($('recovery-plot'));
+chartObserver.observe($('uncertainty-plot'));
+refreshRecovery();
+refreshUncertainty(4);
+</script>
+</body>
+</html>
